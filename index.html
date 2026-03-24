@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BLE Explorer</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, sans-serif; background: #f0f2f5; color: #222; }
+
+    /* ── Status bar ── */
+    #status-bar {
+      padding: 22px 20px;
+      text-align: center;
+      font-size: 1.35rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      transition: background 0.35s, color 0.35s;
+      user-select: none;
+    }
+    .s-idle       { background: #757575; color: #fff; }
+    .s-busy       { background: #1565c0; color: #fff; }
+    .s-connected  { background: #2e7d32; color: #fff; }
+    .s-error      { background: #c62828; color: #fff; }
+    .s-idle span, .s-busy span, .s-connected span, .s-error span { opacity: 0.85; }
+
+    /* ── Layout ── */
+    main { max-width: 860px; margin: 0 auto; padding: 24px 20px; }
+
+    /* ── Unsupported banner ── */
+    #unsupported {
+      display: none;
+      background: #fff8e1;
+      border: 2px solid #f9a825;
+      border-radius: 8px;
+      padding: 16px 20px;
+      margin-bottom: 20px;
+      font-size: 0.95rem;
+      line-height: 1.6;
+    }
+
+    /* ── Buttons ── */
+    .btn-row { display: flex; gap: 14px; margin-bottom: 22px; flex-wrap: wrap; }
+    button {
+      padding: 14px 30px;
+      font-size: 1rem;
+      font-weight: 700;
+      border: none;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: opacity 0.2s, transform 0.1s, box-shadow 0.2s;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+    }
+    button:hover:not(:disabled) { box-shadow: 0 4px 12px rgba(0,0,0,0.22); }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.38; cursor: not-allowed; box-shadow: none; }
+    #btn-scan       { background: #1976d2; color: #fff; }
+    #btn-disconnect { background: #c62828; color: #fff; display: none; }
+
+    /* ── Cards ── */
+    .card {
+      background: #fff;
+      border-radius: 10px;
+      padding: 18px 22px;
+      margin-bottom: 18px;
+      box-shadow: 0 1px 5px rgba(0,0,0,0.10);
+    }
+    .card-title {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: #888;
+      margin-bottom: 12px;
+    }
+
+    /* ── Device info ── */
+    #device-card { display: none; }
+    .info-grid { display: grid; grid-template-columns: 90px 1fr; row-gap: 6px; font-size: 0.95rem; }
+    .info-label { font-weight: 600; color: #555; }
+    .info-val   { word-break: break-all; }
+
+    /* ── Services tree ── */
+    #services-card { display: none; }
+    .service-block { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid #f0f0f0; }
+    .service-block:last-child { border-bottom: none; margin-bottom: 0; padding-bottom: 0; }
+    .service-name { font-weight: 700; font-size: 1rem; margin-bottom: 3px; }
+    .service-uuid {
+      font-family: monospace;
+      font-size: 0.78rem;
+      color: #555;
+      background: #e8f0fe;
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      margin-bottom: 10px;
+      word-break: break-all;
+    }
+    .char-row {
+      display: grid;
+      grid-template-columns: 1fr;
+      margin-left: 18px;
+      border-left: 3px solid #e0e0e0;
+      padding: 8px 0 8px 12px;
+      margin-bottom: 6px;
+    }
+    .char-name { font-weight: 600; font-size: 0.9rem; }
+    .char-uuid { font-family: monospace; font-size: 0.75rem; color: #777; }
+    .char-props {
+      font-size: 0.72rem;
+      color: #999;
+      margin: 2px 0 4px;
+    }
+    .char-props span {
+      display: inline-block;
+      background: #f5f5f5;
+      border-radius: 3px;
+      padding: 1px 5px;
+      margin-right: 3px;
+    }
+    .char-value {
+      font-family: monospace;
+      font-size: 0.82rem;
+      padding: 4px 8px;
+      border-radius: 4px;
+      margin-top: 3px;
+      word-break: break-all;
+    }
+    .v-text  { background: #e8f5e9; color: #1b5e20; }
+    .v-hex   { background: #f5f5f5; color: #444; }
+    .v-error { background: #ffebee; color: #b71c1c; font-style: italic; }
+    .v-skip  { color: #aaa; font-style: italic; font-size: 0.78rem; }
+
+    /* ── Log panel ── */
+    #log-wrap {
+      font-family: monospace;
+      font-size: 0.8rem;
+      background: #1a1a2e;
+      color: #ddd;
+      border-radius: 7px;
+      padding: 12px 14px;
+      height: 220px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-all;
+      line-height: 1.55;
+    }
+    .l-ts   { color: #666; }
+    .l-info { color: #90caf9; }
+    .l-ok   { color: #a5d6a7; }
+    .l-err  { color: #ef9a9a; }
+  </style>
+</head>
+<body>
+
+<div id="status-bar" class="s-idle">⬤&nbsp; IDLE — Not connected</div>
+
+<main>
+
+  <div id="unsupported">
+    <strong>⚠ Web Bluetooth is not supported in this browser.</strong><br>
+    Please open this page in <strong>Google Chrome</strong> or <strong>Microsoft Edge</strong>.
+    Firefox and Safari do not support the Web Bluetooth API.
+  </div>
+
+  <div class="btn-row">
+    <button id="btn-scan">🔵 Scan &amp; Connect</button>
+    <button id="btn-disconnect">🔴 Disconnect</button>
+  </div>
+
+  <!-- Device info -->
+  <div class="card" id="device-card">
+    <div class="card-title">Connected Device</div>
+    <div class="info-grid">
+      <span class="info-label">Name</span><span class="info-val" id="dev-name">—</span>
+      <span class="info-label">Device ID</span><span class="info-val" id="dev-id">—</span>
+    </div>
+  </div>
+
+  <!-- Services & Characteristics -->
+  <div class="card" id="services-card">
+    <div class="card-title">Services &amp; Characteristics</div>
+    <div id="services-tree"></div>
+  </div>
+
+  <!-- Log -->
+  <div class="card">
+    <div class="card-title">Log</div>
+    <div id="log-wrap"></div>
+  </div>
+
+</main>
+
+<script>
+// ─── Known GATT UUIDs ────────────────────────────────────────────────────────
+
+const KNOWN_SERVICES = {
+  '00001800-0000-1000-8000-00805f9b34fb': 'Generic Access',
+  '00001801-0000-1000-8000-00805f9b34fb': 'Generic Attribute',
+  '0000180a-0000-1000-8000-00805f9b34fb': 'Device Information',
+  '0000180f-0000-1000-8000-00805f9b34fb': 'Battery Service',
+  '0000180d-0000-1000-8000-00805f9b34fb': 'Heart Rate',
+  '00001809-0000-1000-8000-00805f9b34fb': 'Health Thermometer',
+  '00001812-0000-1000-8000-00805f9b34fb': 'Human Interface Device',
+  '00001816-0000-1000-8000-00805f9b34fb': 'Cycling Speed & Cadence',
+  '00001818-0000-1000-8000-00805f9b34fb': 'Cycling Power',
+};
+
+const KNOWN_CHARS = {
+  '00002a00-0000-1000-8000-00805f9b34fb': 'Device Name',
+  '00002a01-0000-1000-8000-00805f9b34fb': 'Appearance',
+  '00002a04-0000-1000-8000-00805f9b34fb': 'Peripheral Preferred Connection Params',
+  '00002a19-0000-1000-8000-00805f9b34fb': 'Battery Level',
+  '00002a24-0000-1000-8000-00805f9b34fb': 'Model Number String',
+  '00002a25-0000-1000-8000-00805f9b34fb': 'Serial Number String',
+  '00002a26-0000-1000-8000-00805f9b34fb': 'Firmware Revision String',
+  '00002a27-0000-1000-8000-00805f9b34fb': 'Hardware Revision String',
+  '00002a28-0000-1000-8000-00805f9b34fb': 'Software Revision String',
+  '00002a29-0000-1000-8000-00805f9b34fb': 'Manufacturer Name String',
+  '00002a37-0000-1000-8000-00805f9b34fb': 'Heart Rate Measurement',
+  '00002a6e-0000-1000-8000-00805f9b34fb': 'Temperature',
+};
+
+// Declare all known service UUIDs as optional so Chrome lets us access them
+const OPTIONAL_SERVICES = Object.keys(KNOWN_SERVICES);
+
+// ─── Logging ─────────────────────────────────────────────────────────────────
+
+function log(msg, type = 'info') {
+  const el = document.getElementById('log-wrap');
+  const ts = new Date().toTimeString().slice(0, 8);
+  el.innerHTML += `<span class="l-ts">[${ts}]</span> <span class="l-${type}">${escHtml(msg)}</span>\n`;
+  el.scrollTop = el.scrollHeight;
+}
+
+function escHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+// ─── Status bar ──────────────────────────────────────────────────────────────
+
+function setStatus(text, state) {
+  const bar = document.getElementById('status-bar');
+  bar.innerHTML = text;
+  bar.className = `s-${state}`;
+}
+
+// ─── Data helpers ─────────────────────────────────────────────────────────────
+
+function dvToHex(dv) {
+  return Array.from(new Uint8Array(dv.buffer))
+    .map(b => b.toString(16).padStart(2, '0').toUpperCase())
+    .join(' ');
+}
+
+function dvToUtf8(dv) {
+  try { return new TextDecoder('utf-8', { fatal: true }).decode(dv.buffer); }
+  catch { return null; }
+}
+
+function isPrintable(str) {
+  return /^[\x20-\x7E\t\r\n]*$/.test(str) && str.trim().length > 0;
+}
+
+// ─── App state ────────────────────────────────────────────────────────────────
+
+let currentDevice = null;
+
+// ─── Browser support check ────────────────────────────────────────────────────
+
+if (!navigator.bluetooth) {
+  document.getElementById('unsupported').style.display = 'block';
+  document.getElementById('btn-scan').disabled = true;
+  log('Web Bluetooth API not available — use Chrome or Edge.', 'err');
+}
+
+// ─── Scan & Connect ───────────────────────────────────────────────────────────
+
+document.getElementById('btn-scan').addEventListener('click', async () => {
+  const btnScan = document.getElementById('btn-scan');
+  btnScan.disabled = true;
+
+  try {
+    setStatus('⬤&nbsp; SCANNING — Pick a device in the Chrome popup…', 'busy');
+    log('Opening Bluetooth device picker…');
+
+    const device = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: OPTIONAL_SERVICES,
+    });
+
+    currentDevice = device;
+    log(`Device selected: "${device.name || 'Unnamed'}" — id: ${device.id}`, 'ok');
+    setStatus('⬤&nbsp; CONNECTING…', 'busy');
+
+    device.addEventListener('gattserverdisconnected', onDisconnected);
+
+    const server = await device.gatt.connect();
+    log('GATT connection established.', 'ok');
+
+    document.getElementById('dev-name').textContent = device.name || '(no name advertised)';
+    document.getElementById('dev-id').textContent = device.id;
+    document.getElementById('device-card').style.display = 'block';
+    document.getElementById('btn-disconnect').style.display = 'inline-block';
+    btnScan.textContent = '🔵 Scan Again';
+    btnScan.disabled = false;
+
+    setStatus('⬤&nbsp; CONNECTED — Discovering services…', 'connected');
+    log('Discovering services and characteristics…');
+
+    await discoverAll(server);
+
+    setStatus(`⬤&nbsp; CONNECTED — ${escHtml(device.name || 'Device')}`, 'connected');
+    log('Discovery complete.', 'ok');
+
+  } catch (err) {
+    if (err.name === 'NotFoundError') {
+      log('Scan cancelled — no device selected.', 'info');
+      setStatus('⬤&nbsp; IDLE — Scan cancelled', 'idle');
+    } else {
+      log(`Error: ${err.message}`, 'err');
+      setStatus('⬤&nbsp; ERROR — Check the log below', 'error');
+    }
+    btnScan.disabled = false;
+  }
+});
+
+// ─── Disconnect ───────────────────────────────────────────────────────────────
+
+document.getElementById('btn-disconnect').addEventListener('click', () => {
+  if (currentDevice && currentDevice.gatt.connected) {
+    currentDevice.gatt.disconnect();
+  }
+});
+
+function onDisconnected() {
+  setStatus('⬤&nbsp; DISCONNECTED — Device went away', 'idle');
+  log('Device disconnected.', 'err');
+  document.getElementById('btn-disconnect').style.display = 'none';
+  document.getElementById('btn-scan').disabled = false;
+  currentDevice = null;
+  // Keep device info + services visible for reference
+}
+
+// ─── Discover services & characteristics ─────────────────────────────────────
+
+async function discoverAll(server) {
+  const treeEl = document.getElementById('services-tree');
+  const servicesCard = document.getElementById('services-card');
+  servicesCard.style.display = 'block';
+  treeEl.innerHTML = '';
+
+  let services;
+  try {
+    services = await server.getPrimaryServices();
+  } catch (err) {
+    treeEl.innerHTML = `<em style="color:#c62828">Could not retrieve services: ${escHtml(err.message)}</em>`;
+    log(`Could not retrieve services: ${err.message}`, 'err');
+    return;
+  }
+
+  if (!services.length) {
+    treeEl.innerHTML =
+      '<em style="color:#888">No GATT services found. ' +
+      'The device may need a GATT server running — see README for Pi setup.</em>';
+    log('No services returned by device.', 'err');
+    return;
+  }
+
+  log(`Found ${services.length} service(s).`);
+
+  for (const service of services) {
+    const sName = KNOWN_SERVICES[service.uuid] || 'Custom / Unknown Service';
+    log(`  Service: ${sName} (${service.uuid})`);
+
+    const block = document.createElement('div');
+    block.className = 'service-block';
+    block.innerHTML =
+      `<div class="service-name">${escHtml(sName)}</div>` +
+      `<div class="service-uuid">${service.uuid}</div>`;
+
+    let chars;
+    try {
+      chars = await service.getCharacteristics();
+    } catch (err) {
+      const note = document.createElement('div');
+      note.className = 'v-error char-value';
+      note.textContent = `Could not list characteristics: ${err.message}`;
+      block.appendChild(note);
+      log(`    Characteristics unavailable: ${err.message}`, 'err');
+      treeEl.appendChild(block);
+      continue;
+    }
+
+    for (const char of chars) {
+      const cName = KNOWN_CHARS[char.uuid] || 'Custom Characteristic';
+      const propNames = Object.entries(char.properties)
+        .filter(([, v]) => v)
+        .map(([k]) => k);
+
+      log(`    Char: ${cName} (${char.uuid}) [${propNames.join(', ')}]`);
+
+      const row = document.createElement('div');
+      row.className = 'char-row';
+
+      const propBadges = propNames.map(p => `<span>${p}</span>`).join('');
+      row.innerHTML =
+        `<div class="char-name">${escHtml(cName)}</div>` +
+        `<div class="char-uuid">${char.uuid}</div>` +
+        `<div class="char-props">Properties: ${propBadges || '<span>none</span>'}</div>`;
+
+      if (char.properties.read) {
+        try {
+          const value = await char.readValue();
+          const hex = dvToHex(value);
+          const utf8 = dvToUtf8(value);
+
+          if (utf8 !== null && isPrintable(utf8)) {
+            const vEl = document.createElement('div');
+            vEl.className = 'char-value v-text';
+            vEl.textContent = `"${utf8.trim()}"`;
+            row.appendChild(vEl);
+            const hEl = document.createElement('div');
+            hEl.className = 'char-value v-hex';
+            hEl.textContent = `hex: ${hex}`;
+            row.appendChild(hEl);
+            log(`      → "${utf8.trim()}"  [${hex}]`, 'ok');
+          } else {
+            const vEl = document.createElement('div');
+            vEl.className = 'char-value v-hex';
+            vEl.textContent = `hex: ${hex}`;
+            row.appendChild(vEl);
+            log(`      → hex: ${hex}`, 'ok');
+          }
+        } catch (readErr) {
+          const vEl = document.createElement('div');
+          vEl.className = 'char-value v-error';
+          vEl.textContent = `Read failed: ${readErr.message}`;
+          row.appendChild(vEl);
+          log(`      Read failed: ${readErr.message}`, 'err');
+        }
+      } else {
+        const vEl = document.createElement('div');
+        vEl.className = 'v-skip';
+        vEl.textContent = '(not readable — use notify/write via the properties above)';
+        row.appendChild(vEl);
+      }
+
+      block.appendChild(row);
+    }
+
+    treeEl.appendChild(block);
+  }
+}
+</script>
+</body>
+</html>
